@@ -8,3 +8,31 @@ wheels/
 
 # Virtual environments
 .venv
+.pythonlibs/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+.npm/
+
+# Environment & secrets
+.env
+.env.*
+*.local
+
+# Editor & OS artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Replit internals
+.upm/
+.cache/
+uv.lock
+
+# Agent local state
+.local/
