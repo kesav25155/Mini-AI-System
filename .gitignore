@@ -32,7 +32,6 @@ Thumbs.db
 # Replit internals
 .upm/
 .cache/
-uv.lock
 
 # Agent local state
 .local/
