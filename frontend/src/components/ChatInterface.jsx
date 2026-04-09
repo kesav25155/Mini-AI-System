@@ -28,7 +28,9 @@ export default function ChatInterface() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  const sendMessage = async (text = input) => {
+  const sendMessage = async (overrideText) => {
+    // Always resolve text from override (starter buttons) or live input state
+    const text = overrideText !== undefined ? String(overrideText) : input
     if (!text.trim() || loading) return
     const userMsg = { role: 'user', content: text, analysis: null }
     setMessages(m => [...m, userMsg])

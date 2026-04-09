@@ -121,7 +121,7 @@ def analyze_query(
     t0 = time.perf_counter()
 
     intent = rag_engine.classify_intent(q)
-    retrieved = rag_engine.retrieve(q, top_k=top_k)
+    retrieved = rag_engine.retrieve_with_category_boost(q, top_k=top_k)
 
     anomaly_result = None
     if execution_time_sec is not None:
@@ -163,7 +163,7 @@ def detect_anomaly(req: AnomalyRequest):
 
     # Retrieve similar anomaly cases for context
     intent = rag_engine.classify_intent(req.query + " anomaly spike latency")
-    retrieved = rag_engine.retrieve(req.query + " anomaly spike latency", top_k=3)
+    retrieved = rag_engine.retrieve_with_category_boost(req.query + " anomaly spike latency", top_k=3)
     analysis = generate_analysis(req.query, intent, retrieved, anomaly_result)
 
     latency_ms = round((time.perf_counter() - t0) * 1000, 2)
@@ -193,7 +193,7 @@ def suggest_optimization(
     t0 = time.perf_counter()
 
     optimise_query = q + " optimise improve index performance"
-    retrieved = rag_engine.retrieve(optimise_query, top_k=3)
+    retrieved = rag_engine.retrieve_with_category_boost(optimise_query, top_k=3)
     analysis = generate_analysis(optimise_query, "how_optimize", retrieved)
 
     optimisation_steps = []
@@ -230,34 +230,32 @@ def chat(req: ChatRequest):
     if not msg:
         raise HTTPException(status_code=400, detail="Message must not be empty.")
 
-    intent = rag_engine.classify_intent(msg)
-    retrieved = rag_engine.retrieve(msg, top_k=3)
+    import re as _re
 
-    # Simple anomaly check if numbers mentioned
-    import re
-    numbers = re.findall(r"\b(\d+(?:\.\d+)?)\s*(?:sec|s|second)", msg, re.IGNORECASE)
+    intent = rag_engine.classify_intent(msg)
+    retrieved = rag_engine.retrieve_with_category_boost(msg, top_k=3)
+
+    # Detect any time values mentioned for anomaly checking
+    numbers = _re.findall(r"\b(\d+(?:\.\d+)?)\s*(?:sec|s|second)s?\b", msg, _re.IGNORECASE)
     anomaly_result = None
     if numbers:
         observed = float(numbers[-1])
-        baseline_match = re.findall(r"from\s+(\d+(?:\.\d+)?)", msg)
-        baseline = float(baseline_match[0]) if baseline_match else None
+        baseline_matches = _re.findall(r"(?:from|was|used to be|previously)\s+(\d+(?:\.\d+)?)", msg, _re.IGNORECASE)
+        baseline = float(baseline_matches[0]) if baseline_matches else None
         anomaly_result = rag_engine.detect_anomaly(observed, baseline)
 
     analysis = generate_analysis(msg, intent, retrieved, anomaly_result)
 
-    # Build a conversational reply
-    reply_parts = []
-    if analysis["narrative"]:
-        reply_parts.append(analysis["narrative"])
-    if analysis.get("system_design_insight") and intent == "system_design":
-        reply_parts.append(f"\n\nSystem Design Perspective: {analysis['system_design_insight']}")
+    # Build the conversational reply
+    reply = analysis.get("narrative") or analysis.get("root_cause") or "I was unable to generate a response. Please try rephrasing or provide more context (e.g. the SQL query, table name, or execution time)."
+
     if anomaly_result and anomaly_result.get("is_anomaly"):
-        reply_parts.append(f"\n\nAnomaly Alert: {anomaly_result['verdict']}")
+        reply += f"\n\nAnomaly Alert: {anomaly_result['verdict']}"
 
     latency_ms = round((time.perf_counter() - t0) * 1000, 2)
     return {
         "message": msg,
-        "reply": " ".join(reply_parts) if reply_parts else "I could not generate a response for that query.",
+        "reply": reply,
         "structured_analysis": analysis,
         "meta": {"intent": intent, "rag_latency_ms": latency_ms},
     }
