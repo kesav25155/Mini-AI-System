@@ -6,13 +6,14 @@ import DatasetExplorer from './components/DatasetExplorer.jsx'
 import AnalyzePanel from './components/AnalyzePanel.jsx'
 import AnomalyPanel from './components/AnomalyPanel.jsx'
 import ArchitectureView from './components/ArchitectureView.jsx'
+import { MessageSquare, Search, AlertTriangle, BarChart2, Layers } from 'lucide-react'
 
 const TABS = [
-  { id: 'chat', label: 'AI Chat', icon: '💬' },
-  { id: 'analyze', label: 'Query Analyzer', icon: '🔍' },
-  { id: 'anomaly', label: 'Anomaly Detector', icon: '⚠️' },
-  { id: 'dataset', label: 'Dataset Explorer', icon: '📊' },
-  { id: 'architecture', label: 'Architecture', icon: '🏗️' },
+  { id: 'chat',         label: 'AI Chat',          Icon: MessageSquare },
+  { id: 'analyze',      label: 'Query Analyzer',   Icon: Search },
+  { id: 'anomaly',      label: 'Anomaly Detector', Icon: AlertTriangle },
+  { id: 'dataset',      label: 'Dataset Explorer', Icon: BarChart2 },
+  { id: 'architecture', label: 'Architecture',     Icon: Layers },
 ]
 
 export default function App() {
@@ -33,22 +34,24 @@ export default function App() {
         background: 'var(--bg2)', borderBottom: '1px solid var(--border)',
         overflowX: 'auto',
       }}>
-        {TABS.map(t => (
+        {TABS.map(({ id, label, Icon }) => (
           <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
+            key={id}
+            onClick={() => setTab(id)}
             style={{
+              display: 'flex', alignItems: 'center', gap: 7,
               padding: '12px 18px',
               background: 'none',
-              color: tab === t.id ? 'var(--accent2)' : 'var(--text2)',
-              borderBottom: tab === t.id ? '2px solid var(--accent)' : '2px solid transparent',
-              fontWeight: tab === t.id ? 600 : 400,
+              color: tab === id ? 'var(--accent2)' : 'var(--text2)',
+              borderBottom: tab === id ? '2px solid var(--accent)' : '2px solid transparent',
+              fontWeight: tab === id ? 600 : 400,
               fontSize: 14,
               whiteSpace: 'nowrap',
               transition: 'all 0.15s',
             }}
           >
-            {t.icon} {t.label}
+            <Icon size={15} />
+            {label}
           </button>
         ))}
       </nav>

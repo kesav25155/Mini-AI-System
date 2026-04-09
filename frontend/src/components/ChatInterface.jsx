@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { chat } from '../api.js'
 import AnalysisCard from './AnalysisCard.jsx'
+import { User, Brain, Send, AlertCircle } from 'lucide-react'
 
 const STARTERS = [
   'Why is SELECT * FROM policy_data so slow?',
@@ -38,7 +39,12 @@ export default function ChatInterface() {
       const { reply, structured_analysis } = res.data
       setMessages(m => [...m, { role: 'assistant', content: reply, analysis: structured_analysis }])
     } catch (e) {
-      setMessages(m => [...m, { role: 'assistant', content: '⚠️ Could not reach the backend. Make sure it is running.', analysis: null }])
+      setMessages(m => [...m, {
+        role: 'assistant',
+        content: 'Could not reach the backend. Make sure it is running.',
+        analysis: null,
+        isError: true,
+      }])
     } finally {
       setLoading(false)
     }
@@ -60,11 +66,17 @@ export default function ChatInterface() {
               width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
               background: msg.role === 'user'
                 ? 'linear-gradient(135deg, #3b82f6, #1d4ed8)'
-                : 'linear-gradient(135deg, #7c3aed, #4f46e5)',
+                : msg.isError
+                  ? 'linear-gradient(135deg, #dc2626, #9f1239)'
+                  : 'linear-gradient(135deg, #7c3aed, #4f46e5)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 14,
             }}>
-              {msg.role === 'user' ? '👤' : '🧠'}
+              {msg.role === 'user'
+                ? <User size={15} color="#fff" />
+                : msg.isError
+                  ? <AlertCircle size={15} color="#fff" />
+                  : <Brain size={15} color="#fff" />
+              }
             </div>
             <div style={{ maxWidth: '80%', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{
@@ -86,8 +98,10 @@ export default function ChatInterface() {
             <div style={{
               width: 32, height: 32, borderRadius: '50%',
               background: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14,
-            }}>🧠</div>
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <Brain size={15} color="#fff" />
+            </div>
             <div style={{
               background: 'var(--bg2)', border: '1px solid var(--border)',
               borderRadius: '4px 14px 14px 14px', padding: '14px 18px',
@@ -137,10 +151,12 @@ export default function ChatInterface() {
             }}
           />
           <button onClick={() => sendMessage()} disabled={loading} style={{
+            display: 'flex', alignItems: 'center', gap: 6,
             background: loading ? 'var(--bg3)' : 'var(--accent)',
             color: '#fff', padding: '10px 18px', borderRadius: 10,
             fontSize: 14, fontWeight: 600, opacity: loading ? 0.5 : 1,
           }}>
+            <Send size={15} />
             Send
           </button>
         </div>

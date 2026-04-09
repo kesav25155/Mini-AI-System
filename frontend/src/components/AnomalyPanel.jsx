@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import { detectAnomaly } from '../api.js'
 import AnalysisCard from './AnalysisCard.jsx'
+import { AlertTriangle, ShieldAlert, CheckCircle2, Loader, Timer } from 'lucide-react'
 
 const SCENARIOS = [
-  { label: '50× Spike', query: 'SELECT policy_id, premium_amount, state FROM policy_data WHERE status = "ACTIVE"', exec: 50, baseline: 1 },
-  { label: 'Slow Bulk Update', query: "UPDATE policy_data SET status = 'EXPIRED' WHERE expiry_date < NOW()", exec: 310, baseline: null },
-  { label: 'Audit Log Slow', query: "SELECT * FROM audit_log WHERE created_at > '2024-01-01'", exec: 120, baseline: null },
-  { label: 'Normal Query', query: "SELECT * FROM config_table WHERE key = ?", exec: 0.002, baseline: null },
+  { label: '50x Spike',       query: 'SELECT policy_id, premium_amount, state FROM policy_data WHERE status = "ACTIVE"', exec: 50, baseline: 1 },
+  { label: 'Slow Bulk Update',query: "UPDATE policy_data SET status = 'EXPIRED' WHERE expiry_date < NOW()", exec: 310, baseline: null },
+  { label: 'Audit Log Slow',  query: "SELECT * FROM audit_log WHERE created_at > '2024-01-01'", exec: 120, baseline: null },
+  { label: 'Normal Query',    query: "SELECT * FROM config_table WHERE key = ?", exec: 0.002, baseline: null },
 ]
 
 export default function AnomalyPanel() {
-  const [query, setQuery] = useState('')
+  const [query,    setQuery]    = useState('')
   const [execTime, setExecTime] = useState('')
   const [baseline, setBaseline] = useState('')
-  const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
+  const [result,   setResult]   = useState(null)
+  const [loading,  setLoading]  = useState(false)
 
   const run = async () => {
     if (!query.trim() || !execTime) return
@@ -37,14 +38,17 @@ export default function AnomalyPanel() {
     setResult(null)
   }
 
-  const severity = result?.anomaly_detection?.severity
+  const severity      = result?.anomaly_detection?.severity
   const severityColors = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', low: '#84cc16', none: '#10b981' }
   const bg = severity ? `${severityColors[severity]}15` : 'transparent'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="card">
-        <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 16 }}>⚠️ Anomaly Detector</div>
+        <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <AlertTriangle size={18} color="var(--yellow)" />
+          Anomaly Detector
+        </div>
 
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text3)', marginBottom: 8, textTransform: 'uppercase' }}>Pre-built Scenarios</div>
@@ -86,11 +90,16 @@ export default function AnomalyPanel() {
 
         <button onClick={run} disabled={loading || !query.trim() || !execTime}
           style={{
+            display: 'flex', alignItems: 'center', gap: 7,
             background: loading ? 'var(--bg3)' : 'linear-gradient(135deg, #dc2626, #9f1239)',
             color: '#fff', padding: '10px 24px', borderRadius: 10,
-            fontSize: 14, fontWeight: 600, opacity: loading || !query.trim() || !execTime ? 0.5 : 1,
+            fontSize: 14, fontWeight: 600,
+            opacity: loading || !query.trim() || !execTime ? 0.5 : 1,
           }}>
-          {loading ? '⏳ Detecting…' : '🚨 Detect Anomaly'}
+          {loading
+            ? <><Loader size={15} style={{ animation: 'spin 1s linear infinite' }} /> Detecting…</>
+            : <><ShieldAlert size={15} /> Detect Anomaly</>
+          }
         </button>
       </div>
 
@@ -98,20 +107,33 @@ export default function AnomalyPanel() {
         <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ background: bg, border: `2px solid ${severityColors[severity] || '#64748b'}`, borderRadius: 14, padding: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              <div style={{ fontSize: 36 }}>
-                {result.anomaly_detection.is_anomaly ? '🚨' : '✅'}
+              <div style={{
+                width: 44, height: 44, borderRadius: 10, flexShrink: 0,
+                background: result.anomaly_detection.is_anomaly
+                  ? 'rgba(239,68,68,0.15)' : 'rgba(16,185,129,0.15)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                border: `1px solid ${result.anomaly_detection.is_anomaly ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)'}`,
+              }}>
+                {result.anomaly_detection.is_anomaly
+                  ? <ShieldAlert size={22} color="#ef4444" />
+                  : <CheckCircle2 size={22} color="#10b981" />
+                }
               </div>
               <div>
                 <div style={{ fontWeight: 700, fontSize: 18, color: severityColors[severity] }}>
-                  {result.anomaly_detection.is_anomaly ? `ANOMALY DETECTED — ${severity?.toUpperCase()} SEVERITY` : 'NO ANOMALY'}
+                  {result.anomaly_detection.is_anomaly
+                    ? `ANOMALY DETECTED — ${severity?.toUpperCase()} SEVERITY`
+                    : 'NO ANOMALY'}
                 </div>
                 <div style={{ color: 'var(--text2)', fontSize: 13 }}>{result.anomaly_detection.verdict}</div>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-              <Metric label="Observed" value={`${result.execution_time_sec}s`} />
+              <Metric label="Observed"     value={`${result.execution_time_sec}s`} />
               {result.baseline_sec && <Metric label="Baseline" value={`${result.baseline_sec}s`} />}
-              {result.anomaly_detection.spike_factor && <Metric label="Spike Factor" value={`${result.anomaly_detection.spike_factor}×`} color={severityColors[severity]} />}
+              {result.anomaly_detection.spike_factor && (
+                <Metric label="Spike Factor" value={`${result.anomaly_detection.spike_factor}x`} color={severityColors[severity]} />
+              )}
             </div>
           </div>
           <AnalysisCard analysis={result.analysis} />

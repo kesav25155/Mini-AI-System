@@ -1,3 +1,5 @@
+import { Brain, Activity } from 'lucide-react'
+
 export default function Header({ healthy }) {
   return (
     <header style={{
@@ -11,9 +13,9 @@ export default function Header({ healthy }) {
           width: 40, height: 40, borderRadius: 10,
           background: 'linear-gradient(135deg, #1d4ed8, #7c3aed)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 20, boxShadow: '0 0 20px rgba(59,130,246,0.3)',
+          boxShadow: '0 0 20px rgba(59,130,246,0.3)',
         }}>
-          🧠
+          <Brain size={20} color="#fff" />
         </div>
         <div>
           <div style={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.02em' }}>
@@ -25,11 +27,10 @@ export default function Header({ healthy }) {
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div style={{
-          width: 8, height: 8, borderRadius: '50%',
-          background: healthy === null ? '#94a3b8' : healthy ? '#10b981' : '#ef4444',
-          animation: healthy ? 'pulse-dot 2s ease-in-out infinite' : 'none',
-        }} />
+        <Activity
+          size={14}
+          color={healthy === null ? '#94a3b8' : healthy ? '#10b981' : '#ef4444'}
+        />
         <span style={{ fontSize: 12, color: 'var(--text2)' }}>
           {healthy === null ? 'Connecting…' : healthy ? 'Backend Online' : 'Backend Offline'}
         </span>
