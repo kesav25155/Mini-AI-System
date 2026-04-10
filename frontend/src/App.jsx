@@ -6,13 +6,17 @@ import DatasetExplorer from './components/DatasetExplorer.jsx'
 import AnalyzePanel from './components/AnalyzePanel.jsx'
 import AnomalyPanel from './components/AnomalyPanel.jsx'
 import ArchitectureView from './components/ArchitectureView.jsx'
-import { MessageSquare, Search, AlertTriangle, BarChart2, Layers } from 'lucide-react'
+import VectorStorePanel from './components/VectorStorePanel.jsx'
+import MCPToolPanel from './components/MCPToolPanel.jsx'
+import { MessageSquare, Search, AlertTriangle, BarChart2, Layers, Database, Wrench } from 'lucide-react'
 
 const TABS = [
   { id: 'chat',         label: 'AI Chat',          Icon: MessageSquare },
   { id: 'analyze',      label: 'Query Analyzer',   Icon: Search },
   { id: 'anomaly',      label: 'Anomaly Detector', Icon: AlertTriangle },
   { id: 'dataset',      label: 'Dataset Explorer', Icon: BarChart2 },
+  { id: 'vectorstore',  label: 'Vector Store',     Icon: Database },
+  { id: 'mcp',          label: 'MCP Tools',        Icon: Wrench },
   { id: 'architecture', label: 'Architecture',     Icon: Layers },
 ]
 
@@ -55,18 +59,20 @@ export default function App() {
           </button>
         ))}
       </nav>
-      <main style={{ flex: 1, padding: '24px', maxWidth: 1100, margin: '0 auto', width: '100%' }}>
+      <main style={{ flex: 1, padding: '24px', maxWidth: 1200, margin: '0 auto', width: '100%' }}>
         {tab === 'chat'         && <ChatInterface />}
         {tab === 'analyze'      && <AnalyzePanel />}
         {tab === 'anomaly'      && <AnomalyPanel />}
         {tab === 'dataset'      && <DatasetExplorer />}
+        {tab === 'vectorstore'  && <VectorStorePanel />}
+        {tab === 'mcp'          && <MCPToolPanel />}
         {tab === 'architecture' && <ArchitectureView />}
       </main>
       <footer style={{
         textAlign: 'center', padding: '16px', color: 'var(--text3)',
         fontSize: 12, borderTop: '1px solid var(--border)',
       }}>
-        Solartis AI Query Analyser · RAG + TF-IDF · 10 Dataset Cases · FastAPI + React
+        Solartis AI Query Analyser · RAG + TF-IDF · Vector Store · MCP Tools · FastAPI + React
       </footer>
     </div>
   )
