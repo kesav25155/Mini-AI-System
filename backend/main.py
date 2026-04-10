@@ -269,8 +269,25 @@ def chat(req: ChatRequest):
 
     analysis = generate_analysis(msg, intent, retrieved, anomaly_result)
 
-    # Build the conversational reply
-    reply = analysis.get("narrative") or analysis.get("root_cause") or "I was unable to generate a response. Please try rephrasing or provide more context (e.g. the SQL query, table name, or execution time)."
+    # Build the conversational reply — try SLM first, fall back to template
+    template_reply = (
+        analysis.get("narrative")
+        or analysis.get("root_cause")
+        or "I was unable to generate a response. Please try rephrasing or provide more context."
+    )
+    slm_reply = None
+    try:
+        from slm_engine import enhance_chat_reply
+        slm_reply = enhance_chat_reply(
+            msg,
+            analysis.get("problem", ""),
+            analysis.get("root_cause", ""),
+            analysis.get("suggestion", ""),
+        )
+    except Exception:
+        pass
+
+    reply = slm_reply or template_reply
 
     if anomaly_result and anomaly_result.get("is_anomaly"):
         reply += f"\n\nAnomaly Alert: {anomaly_result['verdict']}"
@@ -279,6 +296,7 @@ def chat(req: ChatRequest):
     return {
         "message": msg,
         "reply": reply,
+        "slm_used": slm_reply is not None,
         "structured_analysis": analysis,
         "meta": {"intent": intent, "rag_latency_ms": latency_ms},
     }
@@ -651,4 +669,181 @@ def mcp_call_tool(req: MCPCallRequest):
         "tool": name,
         "result": result,
         "meta": {"latency_ms": latency_ms},
+    }
+
+
+# ---------------------------------------------------------------------------
+# GET /slm/status – SLM availability check
+# ---------------------------------------------------------------------------
+
+@app.get("/slm/status")
+def slm_status():
+    """Check whether the Small Language Model (SLM) is reachable via HuggingFace Inference API."""
+    from slm_engine import get_status
+    return get_status()
+
+
+# ---------------------------------------------------------------------------
+# GET /detect/anomaly/scan – auto-scan all dataset cases for anomalies
+# ---------------------------------------------------------------------------
+
+@app.get("/detect/anomaly/scan")
+def auto_scan_anomalies():
+    """
+    Automatically scan every case in the knowledge base and classify each
+    execution time against its own threshold or baseline (if available).
+    Returns all results plus a filtered list of detected anomalies.
+    """
+    t0 = time.perf_counter()
+    all_results = []
+
+    for case in CASES:
+        exec_time = case.get("execution_time_sec")
+        baseline  = case.get("baseline_latency_sec")
+        if exec_time is None:
+            continue
+
+        anomaly = rag_engine.detect_anomaly(exec_time, baseline)
+
+        all_results.append({
+            "case_id":             case["id"],
+            "title":               case["title"],
+            "category":            case["category"],
+            "execution_time_sec":  exec_time,
+            "execution_time_label": case.get("execution_time_label", ""),
+            "baseline_latency_sec": baseline,
+            "anomaly":             anomaly,
+            "query_preview":       case["query"][:120],
+            "tags":                case.get("tags", []),
+            "suggestion":          case["suggestion"],
+            "system_design_insight": case.get("system_design_insight", ""),
+        })
+
+    anomalies = [r for r in all_results if r["anomaly"]["is_anomaly"]]
+    latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+    return {
+        "total_cases_scanned": len(all_results),
+        "anomalies_found":     len(anomalies),
+        "anomalies":           anomalies,
+        "all_results":         all_results,
+        "meta":                {"scan_latency_ms": latency_ms},
+    }
+
+
+# ---------------------------------------------------------------------------
+# System-level improvement knowledge base
+# ---------------------------------------------------------------------------
+
+_SYSTEM_IMPROVEMENTS: Dict[str, List[Dict[str, str]]] = {
+    "full_table_scan": [
+        {"area": "Table Partitioning",     "action": "Partition policy_data by date or region. Queries that filter by date will touch only the relevant partition, reducing scan scope by orders of magnitude."},
+        {"area": "Index Strategy",         "action": "Add a composite covering index on the most common WHERE + SELECT columns. Avoid SELECT *; fetch only the columns the API actually needs."},
+        {"area": "Query Gateway",          "action": "Enforce a query gateway layer that rejects any query without at least one indexed predicate — no unbounded scans should reach production."},
+        {"area": "Read Replica",           "action": "Route read-heavy workloads to a read replica to protect the primary from full-scan impact during batch jobs or reporting."},
+    ],
+    "json_filtering": [
+        {"area": "Schema Design",          "action": "Extract frequently filtered JSON fields (state, policy_type) into dedicated scalar columns at write time. Use JSON only for flexible attribute storage, not query predicates."},
+        {"area": "Generated Columns",      "action": "Add a STORED generated column for each JSON field used in WHERE clauses, then index it. This is zero cost at read time and avoids schema migration."},
+        {"area": "Hybrid Schema",          "action": "Adopt a hybrid schema: scalar columns for query predicates, JSON blob for flexible extension fields. This is the recommended pattern for insurance PAS data models."},
+    ],
+    "complex_join": [
+        {"area": "Schema Normalization",   "action": "Normalize repeated nested arrays (riders, endorsements) into dedicated child tables at data ingestion time. Never process JSON arrays in a JOIN hot path."},
+        {"area": "Pre-computation",        "action": "Pre-join frequently accessed combinations into a materialized summary table refreshed by CDC (Change Data Capture) or a scheduled job."},
+        {"area": "CTE Filtering",          "action": "Always filter before joining. Use CTEs to narrow each input table to only the rows that will match before the JOIN executes."},
+    ],
+    "high_frequency_query": [
+        {"area": "Application Cache",      "action": "Implement Redis (or a local in-process LRU cache) for all config/reference table reads with a TTL of 60–300 seconds. This alone can eliminate 99%+ of DB calls."},
+        {"area": "Cache Invalidation",     "action": "Publish a cache-bust event (via Redis pub/sub or a message queue) when config data changes so all app instances invalidate their caches immediately."},
+        {"area": "Connection Pooling",     "action": "Use PgBouncer (PostgreSQL) or ProxySQL (MySQL) in transaction mode to reduce connection overhead at high concurrency."},
+    ],
+    "nested_subquery": [
+        {"area": "Query Rewrite",          "action": "Replace IN(subquery) with explicit JOIN or EXISTS. This gives the query planner full visibility into join cardinality and enables hash join or merge join strategies."},
+        {"area": "Composite Indexes",      "action": "Add composite indexes matching the full set of query predicates — (status, premium_amount) — not just the primary key."},
+        {"area": "Query Review Process",   "action": "Establish a query review gate in CI that flags any SQL containing IN(SELECT ...) on tables with > 100k rows."},
+    ],
+    "aggregation_query": [
+        {"area": "Materialized Views",     "action": "Create a pre-aggregated summary table (state_claim_summary) refreshed on a schedule or via CDC. Never run COUNT/SUM across full OLTP tables on demand."},
+        {"area": "OLAP Separation",        "action": "Route analytics and reporting queries to a dedicated read replica or data warehouse (e.g. Amazon Redshift, BigQuery). OLTP and OLAP workloads must not compete for the same I/O."},
+        {"area": "Incremental Aggregation","action": "Use event-driven incremental aggregation — update summary counters on each INSERT/UPDATE event rather than recomputing from scratch."},
+    ],
+    "logging_query": [
+        {"area": "Table Partitioning",     "action": "Partition the audit_log table by month. Queries with a date predicate will skip all other partitions entirely."},
+        {"area": "Archival Policy",        "action": "Archive logs older than 90 days to cold storage (S3 + Athena or GCS + BigQuery). Hot tables should contain only recent, active data."},
+        {"area": "Mandatory Pagination",   "action": "Enforce LIMIT on all log queries at the API layer. Use keyset pagination (WHERE created_at < :cursor) instead of OFFSET for consistent performance."},
+    ],
+    "knowledge_base_query": [
+        {"area": "Vector Search",          "action": "Add a vector embedding layer (pgvector or Pinecone) to enable semantic similarity search over the knowledge base. SQL exact-match retrieval cannot capture semantic intent."},
+        {"area": "RAG Pipeline",           "action": "Implement a RAG pipeline: embed queries at request time, retrieve top-K nearest documents, pass them as context to an LLM or a structured response generator."},
+        {"area": "Embedding Cache",        "action": "Cache query embeddings for repeated questions in Redis to avoid re-computing them on every request."},
+    ],
+    "update_query": [
+        {"area": "Micro-batching",         "action": "Break bulk UPDATEs into micro-batches of 500–1000 rows with a short sleep (10–50ms) between batches to release row locks and allow concurrent readers."},
+        {"area": "Event-driven Updates",   "action": "Replace monolithic bulk UPDATE jobs with event-driven status transitions — a Kafka consumer processes each expiry event individually, spreading lock pressure over time."},
+        {"area": "Off-peak Scheduling",    "action": "Schedule bulk operations during low-traffic windows (e.g. 02:00–05:00 UTC) and isolate them on a dedicated DB connection to avoid competing with API traffic."},
+    ],
+    "anomaly": [
+        {"area": "P99 Latency Monitoring", "action": "Monitor P50/P95/P99 latency per query signature in real time. Alert when P99 exceeds 3× the 7-day baseline for more than 2 consecutive minutes."},
+        {"area": "Automated Runbook",      "action": "Implement an automated runbook: anomaly detected → collect SHOW PROCESSLIST + EXPLAIN → notify on-call → optionally kill the blocking query after 30 seconds."},
+        {"area": "Batch Job Isolation",    "action": "Run batch jobs (expiry updates, report generation) against a read replica or in a separate connection pool so they cannot block primary API traffic."},
+        {"area": "Query Timeout",          "action": "Set a per-query timeout (MAX_EXECUTION_TIME for MySQL, statement_timeout for Postgres) to prevent a single runaway query from blocking the entire connection pool."},
+    ],
+    "general": [
+        {"area": "Observability Stack",    "action": "Deploy Prometheus + Grafana with slow-query dashboards, connection pool saturation alerts, and P99 latency SLAs per endpoint."},
+        {"area": "Connection Pooling",     "action": "Use PgBouncer or ProxySQL between the application and DB to manage connection saturation and provide a consistent pool size regardless of app instance count."},
+        {"area": "Read/Write Splitting",   "action": "Apply the CQRS pattern: separate read and write models. Route all read queries to one or more read replicas to keep the primary DB free for writes."},
+        {"area": "Slow Query Log Review",  "action": "Stream the slow query log (queries exceeding 1s) to a centralised log aggregator and review the top-10 slowest queries weekly with the engineering team."},
+    ],
+}
+
+
+# ---------------------------------------------------------------------------
+# GET /suggest/system – system-level architectural improvement suggestions
+# ---------------------------------------------------------------------------
+
+@app.get("/suggest/system")
+def suggest_system(
+    category: Optional[str] = None,
+    q: Optional[str] = None,
+):
+    """
+    Return system-level architectural improvement recommendations.
+    Optionally resolves category from a natural-language query via RAG.
+    """
+    t0 = time.perf_counter()
+
+    resolved_category = category
+    matched_case = None
+
+    if not resolved_category and q:
+        retrieved = rag_engine.retrieve_with_category_boost(q, top_k=1)
+        if retrieved:
+            matched_case = retrieved[0]
+            resolved_category = matched_case.get("category")
+
+    improvements = _SYSTEM_IMPROVEMENTS.get(
+        resolved_category or "general",
+        _SYSTEM_IMPROVEMENTS["general"],
+    )
+
+    slm_suggestion = None
+    try:
+        from slm_engine import suggest_system_action
+        if matched_case:
+            slm_suggestion = suggest_system_action(
+                resolved_category or "general",
+                matched_case.get("problem", ""),
+            )
+    except Exception:
+        pass
+
+    latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+    return {
+        "category":         resolved_category or "general",
+        "query":            q,
+        "improvements":     improvements,
+        "slm_suggestion":   slm_suggestion,
+        "matched_case_id":  matched_case["id"] if matched_case else None,
+        "matched_case_title": matched_case["title"] if matched_case else None,
+        "meta":             {"latency_ms": latency_ms},
     }

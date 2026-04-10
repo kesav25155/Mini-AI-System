@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { chat } from '../api.js'
 import PipelineView from './PipelineView.jsx'
-import { User, Brain, Send, AlertCircle, GitMerge, ChevronDown, ChevronRight } from 'lucide-react'
+import { User, Brain, Send, AlertCircle, GitMerge, ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
 
 function ChatPipeline({ content, analysis }) {
   const [open, setOpen] = useState(false)
@@ -73,8 +73,8 @@ export default function ChatInterface() {
     setLoading(true)
     try {
       const res = await chat(text)
-      const { reply, structured_analysis } = res.data
-      setMessages(m => [...m, { role: 'assistant', content: reply, analysis: structured_analysis }])
+      const { reply, structured_analysis, slm_used } = res.data
+      setMessages(m => [...m, { role: 'assistant', content: reply, analysis: structured_analysis, slm_used }])
     } catch (e) {
       setMessages(m => [...m, {
         role: 'assistant',
@@ -126,6 +126,12 @@ export default function ChatInterface() {
               }}>
                 {msg.content}
               </div>
+              {msg.slm_used && (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 20, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.25)', fontSize: 11 }}>
+                  <Sparkles size={11} color="var(--purple)" />
+                  <span style={{ color: 'var(--purple)', fontWeight: 600 }}>SLM-enhanced · flan-t5-small</span>
+                </div>
+              )}
               {msg.analysis && <ChatPipeline content={msg.content} analysis={msg.analysis} />}
             </div>
           </div>

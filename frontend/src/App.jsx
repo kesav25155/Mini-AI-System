@@ -8,12 +8,14 @@ import AnomalyPanel from './components/AnomalyPanel.jsx'
 import ArchitectureView from './components/ArchitectureView.jsx'
 import VectorStorePanel from './components/VectorStorePanel.jsx'
 import MCPToolPanel from './components/MCPToolPanel.jsx'
-import { MessageSquare, Search, AlertTriangle, BarChart2, Layers, Database, Wrench } from 'lucide-react'
+import SystemPanel from './components/SystemPanel.jsx'
+import { MessageSquare, Search, AlertTriangle, BarChart2, Layers, Database, Wrench, Server } from 'lucide-react'
 
 const TABS = [
   { id: 'chat',         label: 'AI Chat',          Icon: MessageSquare },
   { id: 'analyze',      label: 'Query Analyzer',   Icon: Search },
   { id: 'anomaly',      label: 'Anomaly Detector', Icon: AlertTriangle },
+  { id: 'system',       label: 'System Advisor',   Icon: Server },
   { id: 'dataset',      label: 'Dataset Explorer', Icon: BarChart2 },
   { id: 'vectorstore',  label: 'Vector Store',     Icon: Database },
   { id: 'mcp',          label: 'MCP Tools',        Icon: Wrench },
@@ -63,6 +65,7 @@ export default function App() {
         {tab === 'chat'         && <ChatInterface />}
         {tab === 'analyze'      && <AnalyzePanel />}
         {tab === 'anomaly'      && <AnomalyPanel />}
+        {tab === 'system'       && <SystemPanel />}
         {tab === 'dataset'      && <DatasetExplorer />}
         {tab === 'vectorstore'  && <VectorStorePanel />}
         {tab === 'mcp'          && <MCPToolPanel />}

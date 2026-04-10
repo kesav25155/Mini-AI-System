@@ -28,3 +28,15 @@ export const getCases = (category = null, anomaly_only = false) => {
 }
 
 export const getHealth = () => api.get('/health')
+
+export const scanAnomalies = () =>
+  api.get('/detect/anomaly/scan')
+
+export const getSystemSuggestions = (category = null, q = null) => {
+  const params = {}
+  if (category) params.category = category
+  if (q) params.q = q
+  return api.get('/suggest/system', { params })
+}
+
+export const getSLMStatus = () => api.get('/slm/status')
