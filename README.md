@@ -1,159 +1,392 @@
 # Solartis AI Query Analyser
 
-> **RAG-powered SQL performance intelligence for insurance PAS platforms.**
+**Version:** 1.0 — Solartis AI Engineering Internship – 3 Day Challenge
+**Date:** 2026-03-22
+**Classification:** Proprietary & Confidential
 
-## Problem Understanding
+---
 
-Insurance Policy Administration Systems (PAS) run complex SQL queries against large datasets — millions of policy records, claims, audit logs, and configuration tables. When these queries slow down, diagnosing the root cause requires expert knowledge. This system makes that expertise available instantly via natural language queries.
+## Table of Contents
 
-## Architecture
+1. [Problem Understanding](#1-problem-understanding)
+2. [Architecture](#2-architecture)
+3. [How to Run](#3-how-to-run)
+4. [Design Decisions](#4-design-decisions)
+5. [Trade-offs](#5-trade-offs)
+6. [Improvements I Would Make](#6-improvements-i-would-make)
+7. [Project Structure](#7-project-structure)
+8. [Dataset Cases](#8-dataset-cases)
+9. [API Reference](#9-api-reference)
+
+---
+
+## 1. Problem Understanding
+
+Insurance Policy Administration Systems (PAS) manage millions of records across large relational tables — policies, claims, audit logs, and configuration data. As these systems scale, SQL query performance degrades in well-understood but hard-to-diagnose ways: full table scans, missing indexes on JSON fields, lock contention from bulk updates, unbounded audit log queries, and sudden unexplained latency spikes.
+
+The challenge was to build a **Mini AI System** capable of:
+
+- Understanding **natural language queries** about SQL performance (e.g. "Why is my audit log query taking 2 minutes?")
+- **Retrieving relevant context** from a curated knowledge base using RAG (Retrieval-Augmented Generation)
+- **Analysing** system and query performance issues and explaining root causes clearly
+- **Suggesting concrete improvements** and step-by-step optimisation actions
+- Exposing a **mock API (MCP-style tool dispatcher)** for programmatic, agent-compatible interaction
+
+The system operates entirely without an external LLM API. A user types a question or pastes a SQL fragment, the system retrieves the closest matching known performance pattern using TF-IDF cosine similarity, and responds with a structured explanation — root cause, suggestion, confidence score, and a system design insight — all in milliseconds.
+
+---
+
+## 2. Architecture
 
 ```
-User Query (NL or SQL)
-        │
-        ▼
- Intent Classifier
- (why_slow / how_optimize / is_anomaly / system_design)
-        │
-        ▼
-TF-IDF Vectoriser  ──→  Cosine Similarity Retrieval ──→  Top-K Cases
-        │
-        ▼
- Response Generator
- (problem + root_cause + suggestion + confidence + insight)
-        │
-        ▼
- Structured JSON Response + UI Display
+┌──────────────────────────────────────────────────────────────┐
+│                        USER (Browser)                        │
+│   AI Chat | Query Analyzer | Anomaly Detector |              │
+│   Dataset Explorer | Vector Store | MCP Tools | Architecture │
+└──────────────────────────────┬───────────────────────────────┘
+                               │  HTTP
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│           React 18 + Vite  Frontend  (port 5000)             │
+│                                                              │
+│  ChatInterface.jsx       AnomalyPanel.jsx                    │
+│  AnalyzePanel.jsx        DatasetExplorer.jsx                 │
+│  VectorStorePanel.jsx    MCPToolPanel.jsx                    │
+│  ArchitectureView.jsx    AnalysisCard.jsx                    │
+│                                                              │
+│  All API calls proxied via Vite → localhost:8000             │
+└──────────────────────────────┬───────────────────────────────┘
+                               │  Vite proxy
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│              FastAPI Backend  (port 8000)                    │
+│                                                              │
+│  GET  /health                    – health check              │
+│  GET  /api/cases                 – dataset browser           │
+│  GET  /analyze/query             – RAG analysis              │
+│  POST /detect/anomaly            – anomaly detection         │
+│  GET  /suggest/optimization      – optimisation steps        │
+│  POST /api/chat                  – conversational interface  │
+│  GET  /api/vectorstore/info      – vector store metadata     │
+│  GET  /api/vectorstore/embeddings – TF-IDF feature weights   │
+│  POST /api/vectorstore/inspect   – query embedding debug     │
+│  GET  /mcp/tools                 – list callable tools       │
+│  POST /mcp/call                  – execute tool by name      │
+└──────────────────────────────┬───────────────────────────────┘
+                               │
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                       RAG Engine                             │
+│                                                              │
+│  Step 1 — Synonym Expansion                                  │
+│    "taking forever" → "full table scan high latency"         │
+│    "hanging"        → "slow execution timeout lock wait"     │
+│                                                              │
+│  Step 2 — Intent Classification                              │
+│    why_slow | how_optimize | is_anomaly |                    │
+│    system_design | general                                   │
+│                                                              │
+│  Step 3 — TF-IDF Vectorisation                               │
+│    TfidfVectorizer(ngram_range=(1,2), sublinear_tf=True)     │
+│    Vocabulary: ~8,000 features                               │
+│                                                              │
+│  Step 4 — Cosine Similarity                                  │
+│    Query vector × Document matrix → similarity scores        │
+│                                                              │
+│  Step 5 — Category Boost Heuristics                          │
+│    "JSON_EXTRACT" in query → +0.5 to json_filtering case     │
+│    "spike" in query        → +0.5 to anomaly case            │
+│                                                              │
+│  Step 6 — Top-K Retrieval + Response Generation              │
+│    Intent-aware narrative, confidence, system design insight  │
+│                                                              │
+│  Step 7 — Anomaly Detection (if exec time provided)          │
+│    Rule-based: none / low / medium / high / critical         │
+└──────────────────────────────┬───────────────────────────────┘
+                               │
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│              Knowledge Base  (dataset.py)                    │
+│                                                              │
+│  case_001 – Full Table Scan (SELECT * no filter, 2469s)      │
+│  case_002 – JSON Field Filtering, no index (25s)             │
+│  case_003 – Complex Join with JSON_TABLE (38s)               │
+│  case_004 – High-Frequency Config Lookup (50k calls/min)     │
+│  case_005 – Nested Subquery in WHERE clause (18s)            │
+│  case_006 – Aggregation with Multi-Table Join (45s)          │
+│  case_007 – Large Logging Table, no LIMIT (120s)             │
+│  case_008 – Knowledge Base / Semantic Search Query           │
+│  case_009 – Bulk UPDATE lock contention (310s)               │
+│  case_010 – Latency Anomaly — 1s → 50s sudden spike         │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-**Components:**
+**End-to-end data flow (summary):**
+```
+User query
+  → Synonym expansion
+  → TF-IDF vectorise
+  → Cosine similarity against 10 indexed cases
+  → Category-boost heuristics
+  → Top-K retrieve
+  → Intent-aware response generation
+  → Rule-based anomaly detection (optional)
+  → Structured JSON response
+  → UI render
+```
 
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| Frontend | React 18 + Vite | Interactive chat, analysis, anomaly UI |
-| API | FastAPI (Python) | REST endpoints: /analyze, /detect, /suggest, /chat |
-| RAG Engine | TF-IDF (sklearn) + Cosine Similarity | Semantic case retrieval |
-| Dataset | 10 curated performance cases | Ground truth knowledge base |
-| Anomaly Detection | Rule-based + baseline comparison | Latency spike detection |
+---
 
-## How to Run
+## 3. How to Run
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js 20+
+
+### Backend
 
 ```bash
-# Option 1: Use the configured workflow (Replit)
-# The workflow starts both backend and frontend automatically.
+# Install Python dependencies
+pip install fastapi uvicorn scikit-learn numpy pydantic python-multipart
 
-# Option 2: Manual
-# Terminal 1 – Backend
+# Start the API server (from project root)
 cd backend
-pip install fastapi uvicorn scikit-learn numpy
-uvicorn main:app --reload --port 8000
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
 
-# Terminal 2 – Frontend
+API available at: `http://localhost:8000`
+Swagger UI (interactive docs): `http://localhost:8000/docs`
+
+### Frontend
+
+```bash
 cd frontend
 npm install
 npm run dev
+# App available at http://localhost:5000
 ```
 
-The frontend runs on port 5173 and proxies API calls to the backend at port 8000.
+The Vite dev server proxies all `/api`, `/analyze`, `/detect`, `/suggest`, `/health`, and `/mcp` requests to the backend on port 8000.
 
-## Dataset Cases (10 Cases)
+### On Replit
 
-| ID | Title | Category | Latency |
-|----|-------|----------|---------|
-| 001 | Full Table Scan | full_table_scan | Very High (2469s) |
-| 002 | JSON Field Filtering | json_filtering | High (25s) |
-| 003 | Complex Join + JSON | complex_join | Medium-High (38s) |
-| 004 | High-Frequency Config Lookup | high_frequency_query | Very Low but 50k/min |
-| 005 | Nested Subquery | nested_subquery | High (18s) |
-| 006 | Aggregation with Joins | aggregation_query | High (45s) |
-| 007 | Large Audit Log Query | logging_query | Very High (120s) |
-| 008 | Knowledge Base Lookup | knowledge_base_query | RAG candidate |
-| 009 | Bulk Update Performance | update_query | Very High (310s) |
-| 010 | Latency Anomaly Spike | anomaly | 1s → 50s (50× spike) |
+Both services are pre-configured as workflows and start automatically. No additional setup is required.
 
-## Mock APIs
+### Quick API Test (curl)
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/analyze/query` | GET | RAG analysis of a SQL query |
-| `/detect/anomaly` | POST | Anomaly detection with baseline comparison |
-| `/suggest/optimization` | GET | Step-by-step optimisation suggestions |
-| `/api/chat` | POST | Conversational NL interface |
-| `/api/cases` | GET | Browse the dataset |
+```bash
+# Health check
+curl http://localhost:8000/health
 
-## Design Decisions
+# Analyse a SQL query
+curl "http://localhost:8000/analyze/query?q=Why+is+SELECT+*+FROM+policy_data+so+slow"
 
-**Why TF-IDF instead of neural embeddings?**
-TF-IDF with bigrams and sublinear TF scaling provides strong retrieval performance for structured text (SQL queries, technical patterns) without requiring any external API or model download. For a 10-case dataset, TF-IDF actually outperforms neural embeddings because it's highly sensitive to exact technical term matches (e.g., "JSON_EXTRACT", "bulk update").
+# Detect an anomaly
+curl -X POST http://localhost:8000/detect/anomaly \
+  -H "Content-Type: application/json" \
+  -d '{"query": "SELECT * FROM policy_data WHERE status=ACTIVE", "execution_time_sec": 50, "baseline_sec": 1}'
 
-**Why rule-based anomaly detection?**
-The anomaly detector uses configurable thresholds and baseline ratios. This is more interpretable and reliable than an ML model for a small dataset, and produces clear, actionable severity classifications.
+# Chat (natural language)
+curl -X POST http://localhost:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Why does my audit log query take 120 seconds?"}'
 
-**Why FastAPI + React?**
-FastAPI offers automatic OpenAPI docs, Pydantic validation, and async-ready architecture. React provides a responsive, component-driven UI that maps naturally to the multi-panel structure of the analyser.
+# List MCP tools
+curl http://localhost:8000/mcp/tools
 
-## Trade-offs
+# Call an MCP tool
+curl -X POST http://localhost:8000/mcp/call \
+  -H "Content-Type: application/json" \
+  -d '{"tool": "classify_intent", "params": {"query": "my query is hanging"}}'
+```
 
-| Decision | Pro | Con |
-|----------|-----|-----|
-| TF-IDF RAG | No API key, instant, interpretable | Misses deep semantic similarity |
-| Rule-based anomaly | Transparent, no training data needed | Less adaptive than ML |
-| In-process vector store | Zero latency, no infra | Doesn't scale to millions of cases |
+---
 
-## Production Improvements
+## 4. Design Decisions
 
-> "If you were designing this system for production at scale, what would you change or improve?"
+### 4.1 TF-IDF over Neural Embeddings
 
-1. **Neural embeddings**: Replace TF-IDF with `sentence-transformers` (SBERT) or OpenAI `text-embedding-3-small` to capture semantic similarity beyond keyword overlap.
+TF-IDF with cosine similarity was chosen deliberately over a transformer-based embedding model:
 
-2. **Vector database**: Use `pgvector` (Postgres extension) or Pinecone for ANN (approximate nearest neighbour) search over millions of historical query patterns.
+- **No external dependencies** — no API key, no network call, no cost, no rate limit.
+- **Deterministic and inspectable** — every feature weight in the matrix is readable. The Vector Store tab shows exactly which TF-IDF features drove a retrieval decision.
+- **Fast startup** — the index builds in milliseconds from 10 documents and fits entirely in memory.
+- **Domain-appropriate** — SQL performance vocabulary is narrow and keyword-driven. TF-IDF is highly sensitive to exact technical terms (`JSON_EXTRACT`, `GROUP BY`, `lock_contention`) which are the strongest signals in this domain.
 
-3. **LLM-generated explanations**: Pass RAG-retrieved context to GPT-4o or Claude 3.5 Sonnet as a system prompt. The LLM generates natural, contextual explanations with chain-of-thought reasoning — transforming this from a retrieval system into a true reasoning system.
+### 4.2 Synonym Expansion Layer
 
-4. **Real-time query capture**: Connect to MySQL's `slow_query_log` or Postgres's `pg_stat_statements` view to automatically feed new query patterns into the knowledge base.
+A hand-crafted synonym dictionary maps natural language phrases to domain terms before vectorisation:
 
-5. **Streaming anomaly detection**: Replace batch analysis with a Kafka stream consumer that monitors query latency metrics in real time and triggers alerts when P99 exceeds 3× the 7-day baseline.
+```
+"taking forever" → "slow execution very high latency full table scan"
+"hanging"        → "slow execution timeout lock wait"
+"spike"          → "latency spike anomaly sudden increase abnormal"
+"bulk"           → "bulk update lock contention undo_log batch"
+```
 
-6. **Feedback loop**: Collect engineer feedback ("Was this suggestion helpful?") to fine-tune retrieval rankings with a learning-to-rank model.
+This bridges the vocabulary gap between how users ask questions and how the knowledge base is indexed, improving recall for non-technical queries without any ML model. 50+ phrase mappings cover the most common natural language patterns.
 
-7. **Multi-tenancy**: Namespace knowledge bases per insurance carrier with RBAC, so Carrier A's query patterns don't bleed into Carrier B's analysis.
+### 4.3 Category-Boost Heuristics
 
-8. **MCP integration**: Expose the analyser as an MCP (Model Context Protocol) tool so it can be called by any LLM agent needing DB performance expertise.
+After TF-IDF cosine scoring, a secondary keyword-signal layer applies additive score boosts when the query contains strong categorical markers:
 
-## AI Usage Disclosure
+- `JSON_EXTRACT` or `json field` → +0.5 to `json_filtering` case
+- `spike`, `sudden`, `jumped` → +0.5 to `anomaly` case
+- `GROUP BY`, `COUNT`, `SUM` → +0.4 to `aggregation_query` case
 
-| Tool | Purpose | Changes Made |
-|------|---------|-------------|
-| Claude (Replit Agent) | System architecture, code generation | All code reviewed, dataset cases crafted manually, RAG logic designed independently |
+This ensures that highly specific technical queries route to the correct case even when cosine similarity alone would underrank it due to a small vocabulary intersection.
 
-**Challenges faced:**
-- Designing a RAG system that works well on a small (10-case) dataset without overfitting to any single case
-- Balancing TF-IDF sensitivity (SQL keywords) with generality (natural language queries)
-- Building an anomaly detector that works with or without a baseline
+### 4.4 Intent Classification Before Response Generation
 
-## Project Structure
+The system classifies query intent before generating a response so the narrative tone matches what the user is actually asking:
+
+| Intent | Narrative leads with |
+|---|---|
+| `why_slow` | Root cause explanation |
+| `how_optimize` | Step-by-step suggestions |
+| `is_anomaly` | Anomaly verdict + severity |
+| `system_design` | Architectural insight |
+| `general` | Broad knowledge base answer |
+
+### 4.5 Rule-Based Anomaly Detection
+
+Anomaly detection uses a deterministic rule set with two modes:
+
+- **With baseline:** `spike_factor = observed / baseline`. Classified as medium (≥2×), high (≥5×), or critical (≥10×).
+- **Without baseline:** Absolute thresholds — low (>5s), medium (>15s), high (>60s), critical (>300s).
+
+A rule-based system is more auditable and production-safe than an ML model for a dataset of this size. Every decision has a clear, explainable reason.
+
+### 4.6 MCP-Style Tool Dispatcher
+
+The `/mcp/tools` + `/mcp/call` pattern mirrors the Model Context Protocol concept: a catalogue of named tools with typed JSON schemas that can be invoked by any orchestrator — a human via the UI, a cURL call, or a future LLM agent — without knowing the underlying implementation. This makes the backend composable and agent-ready from day one.
+
+### 4.7 Rich Document Construction for Indexing
+
+Each knowledge base case is not indexed as-is. The `_build_document()` function enriches each case by concatenating: title, SQL query, category, problem description, root cause, suggestion, system design insight, tags, and category-specific alias phrases. This dramatically increases vocabulary overlap with user queries and improves retrieval quality.
+
+---
+
+## 5. Trade-offs
+
+| Decision | Benefit | Trade-off |
+|---|---|---|
+| TF-IDF instead of neural embeddings | No dependencies, fast, inspectable, exact keyword match | Cannot capture deep semantic similarity; paraphrases with no keyword overlap may not retrieve correctly |
+| In-memory vector index | Zero latency, zero infrastructure | Rebuilt on every server restart; does not scale beyond ~10,000 documents without memory pressure |
+| Rule-based anomaly detection | Auditable, no training data needed, production-safe | Cannot learn from historical data; fixed thresholds may not suit every workload profile |
+| Synonym expansion via dictionary | Improves recall without ML, immediate | Dictionary maintained manually; new domain vocabulary requires code changes |
+| Category-boost heuristics | High accuracy for well-known patterns | Brittle; different phrasing for the same concept may not trigger the correct boost |
+| 10-case knowledge base | Covers the most common PAS anti-patterns | Real system needs 100–500 cases; retrieval degrades as query space grows beyond what 10 cases represent |
+| FastAPI with no persistence layer | Simple deployment, no infra dependencies | All state is in-memory; adding sessions, feedback, or history requires adding a database |
+| Vite proxy for API routing | Eliminates CORS issues in development | Proxy is dev-only; production requires a reverse proxy (Nginx) or a unified origin |
+
+---
+
+## 6. Improvements I Would Make
+
+### 6.1 Dense Vector Embeddings
+Replace TF-IDF with a local embedding model such as `all-MiniLM-L6-v2` via `sentence-transformers`. Dense embeddings capture semantic meaning rather than keyword overlap and handle paraphrases, abbreviations, and domain-adjacent language far more robustly. The model is ~90MB and runs locally with no API dependency.
+
+### 6.2 Persistent Vector Store
+Replace the in-memory TF-IDF matrix with an embedded vector database — `pgvector` (if already using PostgreSQL) or `ChromaDB`. This enables:
+- Persistent index that survives server restarts
+- Incremental case additions without full reindex
+- Metadata filtering at the database layer (e.g. filter by category before similarity search)
+
+### 6.3 Expand the Knowledge Base
+10 cases cover the most common anti-patterns but the long tail is large. A production system would need 100–500 cases covering: query plan regressions, connection pool exhaustion, replication lag, foreign key scan overhead, temp table spills to disk, deadlocks, and histogram statistics staleness. Cases should be sourced directly from real slow-query logs reviewed by DBAs.
+
+### 6.4 LLM Integration for Richer Reasoning
+Connect to a local LLM (Ollama + Mistral or Llama 3) or a hosted API (OpenAI GPT-4o, Anthropic Claude) to generate free-form, context-aware explanations using the RAG-retrieved cases as grounding context. The current response generator produces good structured output but cannot reason across multiple cases, maintain conversation state, or handle multi-step follow-up questions.
+
+### 6.5 Feedback Loop and Active Learning
+Add thumbs up / thumbs down rating on each response. Store rated responses in a database. Use low-rated responses to identify retrieval failures, then expand the synonym dictionary and knowledge base to cover those gaps. Over time the system self-improves from real engineer usage patterns.
+
+### 6.6 Real Slow Query Log Integration
+Add a connector that ingests MySQL `slow_query_log` or PostgreSQL `pg_stat_statements` data directly. The system would then automatically analyse actual queries from a live database, normalise query patterns (strip literals, parameterise), and feed new cases into the knowledge base rather than requiring manual paste.
+
+### 6.7 Statistical Anomaly Detection
+Replace the fixed-threshold rules with statistical baselines: compute rolling P50/P95/P99 latency per query signature (via normalised query hashing) and alert when the observed value exceeds `baseline_P99 × k` for a configurable `k`. This adapts to each query's natural variance rather than applying global thresholds that are too sensitive for some queries and too lenient for others.
+
+### 6.8 Production Hardening
+- Authentication (API key or JWT) on all endpoints
+- Rate limiting on chat and analysis endpoints
+- Structured JSON logging → Loki / Datadog / CloudWatch
+- Nginx reverse proxy to serve frontend static files and proxy `/api` from a single origin
+- Docker packaging for reproducible deployment across environments
+- Multi-tenancy: namespace knowledge bases per insurance carrier with RBAC
+
+---
+
+## 7. Project Structure
 
 ```
 .
 ├── backend/
-│   ├── main.py              # FastAPI application + all endpoints
-│   ├── rag_engine.py        # TF-IDF vectoriser + retrieval + anomaly detection
-│   ├── response_generator.py # Structured response synthesis
-│   └── dataset.py           # 10 curated performance cases
+│   ├── main.py               # FastAPI application, all endpoints, MCP dispatcher
+│   ├── rag_engine.py         # TF-IDF vectoriser, retrieval, intent classification,
+│   │                         # anomaly detection, synonym expansion
+│   ├── response_generator.py # Structured narrative synthesis from RAG results
+│   └── dataset.py            # 10 curated PAS performance cases (knowledge base)
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx          # Root component + navigation
-│   │   ├── api.js           # API client
-│   │   ├── components/
-│   │   │   ├── Header.jsx
-│   │   │   ├── ChatInterface.jsx    # Conversational AI
-│   │   │   ├── AnalyzePanel.jsx     # Query analyser
-│   │   │   ├── AnomalyPanel.jsx     # Anomaly detector
-│   │   │   ├── DatasetExplorer.jsx  # Browse cases
-│   │   │   ├── ArchitectureView.jsx # System diagram
-│   │   │   └── AnalysisCard.jsx     # Shared result card
-│   │   └── index.css        # Design system
-│   └── vite.config.js
-├── start.sh                 # Startup script
+│   │   ├── App.jsx           # Root component, tab navigation
+│   │   ├── api.js            # Axios API client
+│   │   ├── index.css         # Design system
+│   │   └── components/
+│   │       ├── Header.jsx
+│   │       ├── ChatInterface.jsx     # Conversational AI panel
+│   │       ├── AnalyzePanel.jsx      # Query analyser + optimisation steps
+│   │       ├── AnomalyPanel.jsx      # Anomaly detector
+│   │       ├── DatasetExplorer.jsx   # Browse and filter knowledge base cases
+│   │       ├── VectorStorePanel.jsx  # TF-IDF embeddings inspector
+│   │       ├── MCPToolPanel.jsx      # MCP tool caller with schema explorer
+│   │       ├── ArchitectureView.jsx  # System architecture diagram
+│   │       └── AnalysisCard.jsx      # Shared result card component
+│   ├── package.json
+│   └── vite.config.js        # Dev server config + API proxy rules
+├── pyproject.toml            # Python dependency specification
 └── README.md
 ```
+
+---
+
+## 8. Dataset Cases
+
+| ID | Title | Category | Execution Time | Key Anti-Pattern |
+|----|-------|----------|----------------|-----------------|
+| 001 | Full Table Scan — No Filter | full_table_scan | 2469s | SELECT * with no WHERE on 12M rows |
+| 002 | JSON Field Filtering | json_filtering | 25s | JSON_EXTRACT in WHERE, no generated column index |
+| 003 | Complex Join with JSON_TABLE | complex_join | 38s | JSON_TABLE creates un-indexable virtual derived table |
+| 004 | High-Frequency Config Lookup | high_frequency_query | 0.002s × 50k/min | Fast query, excessive call rate — DB pressure |
+| 005 | Nested Subquery in WHERE | nested_subquery | 18s | IN(subquery) prevents optimal join strategy |
+| 006 | Aggregation with Multi-Table Join | aggregation_query | 45s | COUNT/SUM across full join, no materialized view |
+| 007 | Large Audit Log Query | logging_query | 120s | 80M-row table, no LIMIT, full sort |
+| 008 | Knowledge Base / Semantic Search | knowledge_base_query | 0.8s | Exact-match SQL misses semantically similar queries |
+| 009 | Bulk UPDATE Lock Contention | update_query | 310s | 500k-row UPDATE holds locks, fills undo log |
+| 010 | Latency Anomaly — Sudden Spike | anomaly | 1s → 50s | Lock wait / stale statistics / buffer pool eviction |
+
+---
+
+## 9. API Reference
+
+| Endpoint | Method | Key Parameters | Description |
+|----------|--------|----------------|-------------|
+| `/health` | GET | — | Health check, returns case count |
+| `/api/cases` | GET | `category`, `anomaly_only` | Browse knowledge base cases |
+| `/analyze/query` | GET | `q`, `top_k`, `execution_time_sec` | RAG analysis of a query |
+| `/detect/anomaly` | POST | `query`, `execution_time_sec`, `baseline_sec` | Anomaly detection |
+| `/suggest/optimization` | GET | `q`, `execution_time_sec` | Step-by-step optimisation |
+| `/api/chat` | POST | `message`, `history` | Conversational interface |
+| `/api/vectorstore/info` | GET | — | TF-IDF index metadata |
+| `/api/vectorstore/embeddings` | GET | `top_n` | Top features per document |
+| `/api/vectorstore/inspect` | POST | `query`, `top_features` | Query embedding + similarities |
+| `/mcp/tools` | GET | — | List all MCP-style tools with schemas |
+| `/mcp/call` | POST | `tool`, `params` | Execute a named tool |
+
+**Available MCP tools:** `analyze_query`, `detect_anomaly`, `suggest_optimization`, `classify_intent`, `expand_query`, `search_knowledge_base`, `inspect_embedding`, `get_cases`
+
+---
+
+*Solartis AI Query Analyser — Version 1.0 | Solartis AI Engineering Internship – 3 Day Challenge | 2026-03-22 | Proprietary & Confidential*
