@@ -33,6 +33,14 @@ export default function ArchitectureView() {
         <div style={{ color: 'var(--text3)', fontSize: 13 }}>RAG-powered SQL performance intelligence platform</div>
       </div>
 
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <img
+          src="/architecture.png"
+          alt="Solartis AI Query Analyser — System Architecture Diagram"
+          style={{ width: '100%', display: 'block', borderRadius: 12 }}
+        />
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
         <Layer title="User Interface"     color="#3b82f6" items={['React + Vite SPA','AI Chat Interface','Query Analyser Panel','Anomaly Detector','Dataset Explorer']} />
         <Layer title="API Layer"          color="#8b5cf6" items={['FastAPI (Python)','GET /analyze/query','POST /detect/anomaly','GET /suggest/optimization','POST /api/chat']} />
