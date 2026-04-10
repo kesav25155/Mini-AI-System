@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { analyzeQuery, suggestOptimization } from '../api.js'
-import AnalysisCard from './AnalysisCard.jsx'
+import PipelineView from './PipelineView.jsx'
 import { Search, Zap, Loader, ListChecks } from 'lucide-react'
 
 const EXAMPLE_QUERIES = [
@@ -132,21 +132,11 @@ export default function AnalyzePanel() {
 
       {result && (
         <div className="fade-in">
-          <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
-            <div className="card" style={{ flex: 1, minWidth: 120, textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--accent2)' }}>{result.meta?.retrieved_cases}</div>
-              <div style={{ fontSize: 12, color: 'var(--text3)' }}>Cases Retrieved</div>
-            </div>
-            <div className="card" style={{ flex: 1, minWidth: 120, textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--green)' }}>{result.meta?.rag_latency_ms}ms</div>
-              <div style={{ fontSize: 12, color: 'var(--text3)' }}>RAG Latency</div>
-            </div>
-            <div className="card" style={{ flex: 1, minWidth: 120, textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--purple)' }}>{result.intent?.replace('_', ' ')}</div>
-              <div style={{ fontSize: 12, color: 'var(--text3)' }}>Intent</div>
-            </div>
-          </div>
-          <AnalysisCard analysis={result.analysis} />
+          <PipelineView
+            query={query}
+            analysis={result.analysis}
+            meta={{ ...result.meta, intent: result.intent }}
+          />
         </div>
       )}
 

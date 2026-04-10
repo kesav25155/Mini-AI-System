@@ -1,7 +1,42 @@
 import { useState, useRef, useEffect } from 'react'
 import { chat } from '../api.js'
-import AnalysisCard from './AnalysisCard.jsx'
-import { User, Brain, Send, AlertCircle } from 'lucide-react'
+import PipelineView from './PipelineView.jsx'
+import { User, Brain, Send, AlertCircle, GitMerge, ChevronDown, ChevronRight } from 'lucide-react'
+
+function ChatPipeline({ content, analysis }) {
+  const [open, setOpen] = useState(false)
+  const cases = analysis?.pipeline_cases || []
+  if (cases.length === 0) return null
+
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6, fontSize: 11,
+          padding: '4px 12px', borderRadius: 20, fontWeight: 600,
+          background: open ? 'rgba(59,130,246,0.12)' : 'var(--bg3)',
+          border: `1px solid ${open ? 'rgba(59,130,246,0.3)' : 'var(--border)'}`,
+          color: open ? 'var(--accent2)' : 'var(--text3)',
+        }}
+      >
+        <GitMerge size={12} />
+        {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+        {open ? 'Hide pipeline' : `Show pipeline · ${cases.length} cases used`}
+      </button>
+      {open && (
+        <div style={{ marginTop: 10, animation: 'fade-in 0.2s ease-out' }}>
+          <PipelineView
+            query={content}
+            analysis={analysis}
+            meta={{ intent: analysis.intent, retrieved_cases: cases.length }}
+            compact
+          />
+        </div>
+      )}
+    </div>
+  )
+}
 
 const STARTERS = [
   'Why is SELECT * FROM policy_data so slow?',
@@ -91,7 +126,7 @@ export default function ChatInterface() {
               }}>
                 {msg.content}
               </div>
-              {msg.analysis && <AnalysisCard analysis={msg.analysis} compact />}
+              {msg.analysis && <ChatPipeline content={msg.content} analysis={msg.analysis} />}
             </div>
           </div>
         ))}

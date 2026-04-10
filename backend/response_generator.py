@@ -92,6 +92,8 @@ def generate_analysis(
 ) -> Dict[str, Any]:
     """Generate a structured analysis response."""
 
+    pipeline_cases = _build_pipeline_cases(retrieved_cases) if retrieved_cases else []
+
     if not retrieved_cases:
         return _general_response(user_query, intent, anomaly_result)
 
@@ -119,6 +121,7 @@ def generate_analysis(
             "system_design_insight": best.get("system_design_insight", ""),
             "additional_insights":   _additional_insights(retrieved_cases),
             "related_cases":         _related_cases(retrieved_cases),
+            "pipeline_cases":        pipeline_cases,
             "anomaly":               anomaly_result,
             "intent":                intent,
             "matched_case_id":       best["id"],
@@ -173,6 +176,7 @@ def generate_analysis(
         "system_design_insight": system_design_insight,
         "additional_insights":   _additional_insights(retrieved_cases),
         "related_cases":         _related_cases(retrieved_cases),
+        "pipeline_cases":        pipeline_cases,
         "anomaly":               anomaly_result,
         "intent":                intent,
         "matched_case_id":       best["id"],
@@ -195,6 +199,7 @@ def _general_response(
         "system_design_insight": GENERAL_ADVICE["system_design"],
         "additional_insights":   [],
         "related_cases":         [],
+        "pipeline_cases":        [],
         "anomaly":               anomaly_result,
         "intent":                intent,
         "matched_case_id":       None,
@@ -228,3 +233,63 @@ def _related_cases(retrieved_cases: List[Dict[str, Any]]) -> List[Dict[str, Any]
         }
         for c in retrieved_cases
     ]
+
+
+# ---------------------------------------------------------------------------
+# Per-case "why retrieved" explanation
+# ---------------------------------------------------------------------------
+
+_WHY_RETRIEVED: Dict[str, str] = {
+    "full_table_scan":       "Matched because the query performs an unfiltered scan over a large table, a hallmark of the full-table-scan pattern.",
+    "json_filtering":        "Matched because JSON_EXTRACT (or equivalent) is used in a WHERE clause without a generated/computed column index.",
+    "complex_join":          "Matched because the query joins multiple large tables, producing a large intermediate result set.",
+    "high_frequency_query":  "Matched because the query repeatedly reads a small lookup/config table that is a strong candidate for in-memory caching.",
+    "nested_subquery":       "Matched because a correlated or IN-clause subquery forces per-row re-evaluation of a large table.",
+    "aggregation_query":     "Matched because aggregate functions (COUNT, SUM, GROUP BY) are applied to an un-partitioned or un-indexed table.",
+    "logging_query":         "Matched because the query reads from a large audit/log table without LIMIT or partition pruning.",
+    "knowledge_base_query":  "Matched because the query pattern resembles a semantic or full-text search over a knowledge store.",
+    "update_query":          "Matched because the query performs a bulk UPDATE that can cause row-level lock contention and undo-log growth.",
+    "anomaly":               "Matched because the execution-time behaviour shows a sudden spike indicative of a transient anomaly (lock wait, cache eviction, or bad plan).",
+}
+
+
+def _explain_why_retrieved(case: Dict[str, Any], rank: int, score: float) -> str:
+    """Generate a human-readable sentence explaining why this case was retrieved."""
+    base = _WHY_RETRIEVED.get(case.get("category", ""), "Selected as a relevant reference case from the knowledge base.")
+    conf = _compute_confidence(score)
+    if rank == 0:
+        return f"Primary match ({conf} confidence, score {score:.3f}). {base}"
+    elif rank == 1:
+        return f"Secondary match (score {score:.3f}). {base}"
+    else:
+        return f"Supporting reference (score {score:.3f}). {base}"
+
+
+def _build_pipeline_cases(retrieved_cases: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Return a rich per-case explanation list for the full pipeline view.
+    Always returns data for every retrieved case, not just the top-1.
+    """
+    explained = []
+    for rank, case in enumerate(retrieved_cases):
+        score = case.get("_similarity_score", 0)
+        explained.append({
+            "rank":                  rank + 1,
+            "id":                    case["id"],
+            "title":                 case["title"],
+            "category":              case["category"],
+            "similarity_score":      round(score, 4),
+            "confidence":            _compute_confidence(score),
+            "why_retrieved":         _explain_why_retrieved(case, rank, score),
+            "query_preview":         case.get("query", "")[:200],
+            "problem":               case["problem"],
+            "root_cause":            case["root_cause"],
+            "suggestion":            case["suggestion"],
+            "system_design_insight": case.get("system_design_insight", ""),
+            "tags":                  case.get("tags", []),
+            "execution_time_label":  case.get("execution_time_label", ""),
+            "execution_time_sec":    case.get("execution_time_sec"),
+            "frequency":             case.get("frequency", ""),
+            "is_anomaly":            case.get("is_anomaly", False),
+        })
+    return explained

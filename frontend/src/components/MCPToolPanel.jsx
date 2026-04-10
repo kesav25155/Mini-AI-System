@@ -24,72 +24,33 @@ const PREFILL = {
   get_cases: { category: '', anomaly_only: false },
 }
 
-function JsonRenderer({ data, depth = 0 }) {
-  const [collapsed, setCollapsed] = useState(depth > 1)
+function colorizeJson(json) {
+  return json
+    .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g, (match) => {
+      if (/^"/.test(match)) {
+        if (/:$/.test(match)) return `<span style="color:#93c5fd">${match}</span>`
+        return `<span style="color:#86efac">${match}</span>`
+      }
+      if (/true|false/.test(match)) return `<span style="color:#f59e0b">${match}</span>`
+      if (/null/.test(match)) return `<span style="color:#64748b">${match}</span>`
+      return `<span style="color:#10b981">${match}</span>`
+    })
+}
 
-  if (data === null || data === undefined) return <span style={{ color: '#64748b' }}>null</span>
-  if (typeof data === 'boolean') return <span style={{ color: '#f59e0b' }}>{String(data)}</span>
-  if (typeof data === 'number') return <span style={{ color: '#10b981' }}>{data}</span>
-  if (typeof data === 'string') return <span style={{ color: '#86efac' }}>"{data}"</span>
-
-  if (Array.isArray(data)) {
-    if (data.length === 0) return <span style={{ color: 'var(--text3)' }}>[]</span>
-    return (
-      <span>
-        <button onClick={() => setCollapsed(!collapsed)} style={{ background: 'none', color: 'var(--text3)', fontSize: 11, padding: '0 2px' }}>
-          {collapsed ? '▶' : '▼'}
-        </button>
-        {collapsed ? (
-          <span style={{ color: 'var(--text3)', fontSize: 11 }}> [{data.length} items]</span>
-        ) : (
-          <span>
-            {'[\n'}
-            {data.map((item, i) => (
-              <span key={i}>
-                <span style={{ paddingLeft: (depth + 1) * 16 }}><JsonRenderer data={item} depth={depth + 1} /></span>
-                {i < data.length - 1 && ','}
-                {'\n'}
-              </span>
-            ))}
-            <span style={{ paddingLeft: depth * 16 }}>]</span>
-          </span>
-        )}
-      </span>
-    )
-  }
-
-  if (typeof data === 'object') {
-    const keys = Object.keys(data)
-    if (keys.length === 0) return <span style={{ color: 'var(--text3)' }}>{'{}'}</span>
-    return (
-      <span>
-        <button onClick={() => setCollapsed(!collapsed)} style={{ background: 'none', color: 'var(--text3)', fontSize: 11, padding: '0 2px' }}>
-          {collapsed ? '▶' : '▼'}
-        </button>
-        {collapsed ? (
-          <span style={{ color: 'var(--text3)', fontSize: 11 }}> {'{'}…{'}'}</span>
-        ) : (
-          <span>
-            {'{\n'}
-            {keys.map((k, i) => (
-              <span key={k}>
-                <span style={{ paddingLeft: (depth + 1) * 16 }}>
-                  <span style={{ color: '#93c5fd' }}>"{k}"</span>
-                  <span style={{ color: 'var(--text3)' }}>: </span>
-                  <JsonRenderer data={data[k]} depth={depth + 1} />
-                </span>
-                {i < keys.length - 1 && ','}
-                {'\n'}
-              </span>
-            ))}
-            <span style={{ paddingLeft: depth * 16 }}>{'}'}</span>
-          </span>
-        )}
-      </span>
-    )
-  }
-
-  return <span>{String(data)}</span>
+function JsonDisplay({ data }) {
+  const raw = JSON.stringify(data, null, 2) || 'null'
+  return (
+    <pre
+      style={{
+        fontFamily: 'monospace', fontSize: 11.5, lineHeight: 1.65,
+        color: 'var(--text2)', overflow: 'auto', maxHeight: 420,
+        background: 'var(--bg)', borderRadius: 8, padding: '12px 14px',
+        border: '1px solid var(--border)', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+        margin: 0,
+      }}
+      dangerouslySetInnerHTML={{ __html: colorizeJson(raw) }}
+    />
+  )
 }
 
 function ParamField({ name, schema, value, onChange }) {
@@ -255,7 +216,7 @@ export default function MCPToolPanel() {
     )
   }
 
-  const grouped = tools.reduce((acc, t) => {
+  const grouped = (tools || []).reduce((acc, t) => {
     if (!acc[t.category]) acc[t.category] = []
     acc[t.category].push(t)
     return acc
@@ -404,15 +365,7 @@ export default function MCPToolPanel() {
                       </span>
                     )}
                   </div>
-                  <pre style={{
-                    fontFamily: 'monospace', fontSize: 11.5, lineHeight: 1.65,
-                    color: 'var(--text2)', overflow: 'auto', maxHeight: 420,
-                    background: 'var(--bg)', borderRadius: 8, padding: '12px 14px',
-                    border: '1px solid var(--border)',
-                    whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-                  }}>
-                    <JsonRenderer data={result.result} depth={0} />
-                  </pre>
+                  <JsonDisplay data={result.result} />
                 </div>
               )}
             </div>
