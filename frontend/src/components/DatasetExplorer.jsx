@@ -42,10 +42,10 @@ export default function DatasetExplorer() {
           {CATS.map(c => (
             <button key={c} onClick={() => setCat(c)}
               style={{
-                background: cat === c ? 'var(--accent)' : 'var(--bg3)',
-                border: `1px solid ${cat === c ? 'var(--accent)' : 'var(--border2)'}`,
-                color: cat === c ? '#fff' : 'var(--text2)',
-                fontSize: 11, padding: '4px 12px', borderRadius: 20, fontWeight: cat === c ? 600 : 400,
+                background: cat === c ? 'var(--accentbg2)' : 'var(--bg3)',
+                border: `1px solid ${cat === c ? 'rgba(0,229,160,0.35)' : 'var(--border2)'}`,
+                color: cat === c ? 'var(--accent)' : 'var(--text2)',
+                fontSize: 11, padding: '4px 12px', borderRadius: 6, fontWeight: cat === c ? 700 : 400,
               }}>
               {c.replace(/_/g, ' ')}
             </button>
@@ -67,8 +67,8 @@ export default function DatasetExplorer() {
                 className="card fade-in"
                 style={{
                   cursor: 'pointer', transition: 'all 0.15s',
-                  borderColor: selected?.id === c.id ? 'var(--accent)' : 'var(--border)',
-                  background: selected?.id === c.id ? 'rgba(59,130,246,0.05)' : 'var(--bg2)',
+                  borderColor: selected?.id === c.id ? 'rgba(0,229,160,0.4)' : 'var(--border)',
+                  background: selected?.id === c.id ? 'var(--accentbg)' : 'var(--bg2)',
                 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{c.title}</div>

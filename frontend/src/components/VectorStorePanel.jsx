@@ -250,7 +250,7 @@ export default function VectorStorePanel() {
             style={{
               padding: '10px 20px', borderRadius: 8,
               background: inspecting || !query.trim() ? 'var(--bg3)' : 'var(--accent)',
-              color: inspecting || !query.trim() ? 'var(--text3)' : '#fff',
+              color: inspecting || !query.trim() ? 'var(--text3)' : '#000',
               fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6,
             }}
           >
@@ -286,8 +286,9 @@ export default function VectorStorePanel() {
             onClick={() => !disabled && setActiveSection(id)}
             style={{
               flex: 1, padding: '8px 0', borderRadius: 8, fontSize: 13, fontWeight: 500,
-              background: activeSection === id ? 'var(--accent)' : 'none',
-              color: activeSection === id ? '#fff' : disabled ? 'var(--text3)' : 'var(--text2)',
+              background: activeSection === id ? 'var(--accentbg2)' : 'none',
+              color: activeSection === id ? 'var(--accent)' : disabled ? 'var(--text3)' : 'var(--text2)',
+              border: activeSection === id ? '1px solid rgba(0,229,160,0.3)' : '1px solid transparent',
               cursor: disabled ? 'not-allowed' : 'pointer',
             }}
           >

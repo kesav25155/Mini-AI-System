@@ -60,7 +60,7 @@ export default function AnalysisCard({ analysis, compact }) {
 
       {!compact && analysis.narrative && (
         <div style={{
-          background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)',
+          background: 'var(--accentbg)', border: '1px solid rgba(0,229,160,0.15)',
           borderRadius: 8, padding: '10px 14px', marginBottom: 14,
           fontSize: 13, color: 'var(--text)', lineHeight: 1.7,
         }}>

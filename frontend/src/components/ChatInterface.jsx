@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { chat } from '../api.js'
 import PipelineView from './PipelineView.jsx'
-import { User, Brain, Send, AlertCircle, GitMerge, ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
+import { User, Brain, Send, AlertCircle, GitMerge, ChevronDown, ChevronRight, Sparkles, Zap } from 'lucide-react'
 
 function ChatPipeline({ content, analysis }) {
   const [open, setOpen] = useState(false)
@@ -9,23 +9,23 @@ function ChatPipeline({ content, analysis }) {
   if (cases.length === 0) return null
 
   return (
-    <div style={{ marginTop: 6 }}>
+    <div style={{ marginTop: 8 }}>
       <button
         onClick={() => setOpen(!open)}
         style={{
           display: 'flex', alignItems: 'center', gap: 6, fontSize: 11,
-          padding: '4px 12px', borderRadius: 20, fontWeight: 600,
-          background: open ? 'rgba(59,130,246,0.12)' : 'var(--bg3)',
-          border: `1px solid ${open ? 'rgba(59,130,246,0.3)' : 'var(--border)'}`,
-          color: open ? 'var(--accent2)' : 'var(--text3)',
+          padding: '4px 12px', borderRadius: 6, fontWeight: 600,
+          background: open ? 'var(--accentbg2)' : 'var(--bg4)',
+          border: `1px solid ${open ? 'rgba(0,229,160,0.3)' : 'var(--border2)'}`,
+          color: open ? 'var(--accent)' : 'var(--text3)',
         }}
       >
         <GitMerge size={12} />
         {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-        {open ? 'Hide pipeline' : `Show pipeline · ${cases.length} cases used`}
+        {open ? 'Hide pipeline' : `View pipeline · ${cases.length} cases matched`}
       </button>
       {open && (
-        <div style={{ marginTop: 10, animation: 'fade-in 0.2s ease-out' }}>
+        <div style={{ marginTop: 10 }} className="fade-in">
           <PipelineView
             query={content}
             analysis={analysis}
@@ -64,7 +64,6 @@ export default function ChatInterface() {
   }, [messages])
 
   const sendMessage = async (overrideText) => {
-    // Always resolve text from override (starter buttons) or live input state
     const text = overrideText !== undefined ? String(overrideText) : input
     if (!text.trim() || loading) return
     const userMsg = { role: 'user', content: text, analysis: null }
@@ -88,10 +87,11 @@ export default function ChatInterface() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 180px)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 165px)' }}>
+
       <div style={{
-        flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16,
-        paddingBottom: 8,
+        flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14,
+        paddingBottom: 10, paddingRight: 4,
       }}>
         {messages.map((msg, i) => (
           <div key={i} className="fade-in" style={{
@@ -100,60 +100,77 @@ export default function ChatInterface() {
             gap: 10, alignItems: 'flex-start',
           }}>
             <div style={{
-              width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
+              width: 30, height: 30, borderRadius: 8, flexShrink: 0,
               background: msg.role === 'user'
-                ? 'linear-gradient(135deg, #3b82f6, #1d4ed8)'
+                ? 'linear-gradient(135deg, var(--blue), #2a6fd4)'
                 : msg.isError
-                  ? 'linear-gradient(135deg, #dc2626, #9f1239)'
-                  : 'linear-gradient(135deg, #7c3aed, #4f46e5)',
+                  ? 'linear-gradient(135deg, var(--red), #c0182a)'
+                  : 'linear-gradient(135deg, var(--accent3), var(--accent))',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
               {msg.role === 'user'
-                ? <User size={15} color="#fff" />
+                ? <User size={14} color="#fff" />
                 : msg.isError
-                  ? <AlertCircle size={15} color="#fff" />
-                  : <Brain size={15} color="#fff" />
+                  ? <AlertCircle size={14} color="#fff" />
+                  : <Brain size={14} color="#000" />
               }
             </div>
-            <div style={{ maxWidth: '80%', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ maxWidth: '78%', display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{
-                background: msg.role === 'user' ? 'rgba(59,130,246,0.15)' : 'var(--bg2)',
-                border: `1px solid ${msg.role === 'user' ? 'rgba(59,130,246,0.3)' : 'var(--border)'}`,
-                borderRadius: msg.role === 'user' ? '14px 4px 14px 14px' : '4px 14px 14px 14px',
-                padding: '12px 16px',
-                fontSize: 14,
-                lineHeight: 1.6,
+                background: msg.role === 'user'
+                  ? 'rgba(77,142,240,0.1)'
+                  : msg.isError
+                    ? 'rgba(255,75,110,0.08)'
+                    : 'var(--bg2)',
+                border: msg.role === 'user'
+                  ? '1px solid rgba(77,142,240,0.2)'
+                  : msg.isError
+                    ? '1px solid rgba(255,75,110,0.2)'
+                    : '1px solid var(--border)',
+                borderRadius: msg.role === 'user' ? '12px 3px 12px 12px' : '3px 12px 12px 12px',
+                padding: '11px 15px',
+                fontSize: 13.5,
+                lineHeight: 1.65,
+                color: 'var(--text)',
               }}>
                 {msg.content}
               </div>
               {msg.slm_used && (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 20, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.25)', fontSize: 11 }}>
-                  <Sparkles size={11} color="var(--purple)" />
-                  <span style={{ color: 'var(--purple)', fontWeight: 600 }}>SLM-enhanced · flan-t5-small</span>
+                <div style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  padding: '3px 10px', borderRadius: 6,
+                  background: 'var(--purplebg)',
+                  border: '1px solid rgba(181,123,238,0.2)',
+                  fontSize: 10, width: 'fit-content',
+                }}>
+                  <Sparkles size={10} color="var(--purple)" />
+                  <span style={{ color: 'var(--purple)', fontWeight: 700 }}>SLM enhanced · flan-t5-small</span>
                 </div>
               )}
               {msg.analysis && <ChatPipeline content={msg.content} analysis={msg.analysis} />}
             </div>
           </div>
         ))}
+
         {loading && (
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <div style={{
-              width: 32, height: 32, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
+              width: 30, height: 30, borderRadius: 8,
+              background: 'linear-gradient(135deg, var(--accent3), var(--accent))',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
-              <Brain size={15} color="#fff" />
+              <Brain size={14} color="#000" />
             </div>
             <div style={{
               background: 'var(--bg2)', border: '1px solid var(--border)',
-              borderRadius: '4px 14px 14px 14px', padding: '14px 18px',
+              borderRadius: '3px 12px 12px 12px', padding: '14px 18px',
             }}>
-              <div style={{ display: 'flex', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
                 {[0, 1, 2].map(j => (
                   <div key={j} style={{
-                    width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)',
-                    animation: `pulse-dot 1.2s ease-in-out ${j * 0.2}s infinite`,
+                    width: 6, height: 6, borderRadius: '50%',
+                    background: 'var(--accent)',
+                    animation: `pulse-dot 1.2s ease-in-out ${j * 0.22}s infinite`,
                   }} />
                 ))}
               </div>
@@ -164,42 +181,53 @@ export default function ChatInterface() {
       </div>
 
       <div style={{
-        background: 'var(--bg2)', border: '1px solid var(--border)',
-        borderRadius: 14, padding: 8, marginTop: 12,
+        marginTop: 14,
+        background: 'var(--bg2)',
+        border: '1px solid var(--border2)',
+        borderRadius: 12,
+        overflow: 'hidden',
       }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '4px 6px 8px' }}>
+        <div style={{
+          padding: '10px 12px 8px',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center',
+        }}>
+          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginRight: 4 }}>
+            Quick ask
+          </span>
           {STARTERS.map((s, i) => (
-            <button key={i} onClick={() => sendMessage(s)} style={{
-              background: 'var(--bg3)', border: '1px solid var(--border2)',
-              color: 'var(--text2)', fontSize: 11, padding: '4px 10px', borderRadius: 20,
-              transition: 'all 0.15s',
-            }}
-              onMouseEnter={e => { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent2)' }}
-              onMouseLeave={e => { e.target.style.borderColor = 'var(--border2)'; e.target.style.color = 'var(--text2)' }}
-            >
+            <button key={i} onClick={() => sendMessage(s)} className="chip" style={{ fontSize: 10.5 }}>
               {s}
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: 8, padding: '0 6px 4px' }}>
+        <div style={{ display: 'flex', gap: 0 }}>
           <input
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
-            placeholder="Ask about query performance, anomalies, optimisations…"
+            placeholder="Ask about query performance, anomalies, or optimisations…"
             style={{
-              flex: 1, padding: '10px 14px',
-              background: 'var(--bg3)', border: '1px solid var(--border2)',
-              borderRadius: 10, fontSize: 14, color: 'var(--text)',
+              flex: 1, padding: '13px 16px',
+              background: 'transparent',
+              border: 'none',
+              fontSize: 13.5, color: 'var(--text)',
             }}
           />
-          <button onClick={() => sendMessage()} disabled={loading} style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            background: loading ? 'var(--bg3)' : 'var(--accent)',
-            color: '#fff', padding: '10px 18px', borderRadius: 10,
-            fontSize: 14, fontWeight: 600, opacity: loading ? 0.5 : 1,
-          }}>
-            <Send size={15} />
+          <button
+            onClick={() => sendMessage()}
+            disabled={loading || !input.trim()}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              margin: '8px 10px',
+              background: loading || !input.trim() ? 'var(--bg4)' : 'var(--accent)',
+              color: loading || !input.trim() ? 'var(--text3)' : '#000',
+              padding: '9px 18px', borderRadius: 8,
+              fontSize: 13, fontWeight: 700,
+              transition: 'all 0.18s',
+            }}
+          >
+            <Send size={14} />
             Send
           </button>
         </div>

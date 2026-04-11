@@ -138,16 +138,16 @@ export default function SystemPanel() {
 
         <button onClick={run} disabled={loading || (mode === 'query' && !query.trim())}
           style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            background: loading ? 'var(--bg3)' : 'linear-gradient(135deg, #7c3aed, #4f46e5)',
-            color: '#fff', padding: '10px 24px', borderRadius: 10,
-            fontSize: 14, fontWeight: 600,
-            opacity: loading || (mode === 'query' && !query.trim()) ? 0.5 : 1,
-            boxShadow: loading ? 'none' : '0 0 20px rgba(139,92,246,0.25)',
+            display: 'inline-flex', alignItems: 'center', gap: 7,
+            background: loading || (mode === 'query' && !query.trim()) ? 'var(--bg4)' : 'var(--purple)',
+            color: loading || (mode === 'query' && !query.trim()) ? 'var(--text3)' : '#fff',
+            padding: '9px 20px', borderRadius: 8,
+            fontSize: 13, fontWeight: 700,
+            boxShadow: loading ? 'none' : '0 0 18px rgba(181,123,238,0.25)',
           }}>
           {loading
-            ? <><Loader size={15} style={{ animation: 'spin 1s linear infinite' }} /> Generating…</>
-            : <><Server size={15} /> Get System Improvements</>
+            ? <><Loader size={14} style={{ animation: 'spin 1s linear infinite' }} /> Generating…</>
+            : <><Server size={14} /> Get System Improvements</>
           }
         </button>
       </div>
