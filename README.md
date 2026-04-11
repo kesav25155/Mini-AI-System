@@ -40,6 +40,10 @@ The system operates entirely without an external LLM API. A user types a questio
 
 ## 2. Architecture
 
+> A visual overview of the full system architecture is stored in [`docs/architecture-diagram.png`](docs/architecture-diagram.png).
+
+![Solartis AI Architecture Diagram](docs/architecture-diagram.png)
+
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                        USER (Browser)                        │
