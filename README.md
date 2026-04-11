@@ -18,6 +18,7 @@
 8. [Project Structure](#8-project-structure)
 9. [Dataset Cases](#9-dataset-cases)
 10. [API Reference](#10-api-reference)
+11. [AI Usage Disclosure](#11-ai-usage-disclosure)
 
 ---
 
@@ -430,6 +431,65 @@ Replace the fixed-threshold rules with statistical baselines: compute rolling P5
 | `/mcp/call` | POST | `tool`, `params` | Execute a named tool |
 
 **Available MCP tools:** `analyze_query`, `detect_anomaly`, `suggest_optimization`, `classify_intent`, `expand_query`, `search_knowledge_base`, `inspect_embedding`, `get_cases`
+
+---
+
+## 11. AI Usage Disclosure
+
+This section transparently documents how AI assistance was used during the development of this project, what was changed based on that assistance, and the challenges encountered along the way.
+
+### 11.1 Tools Used
+
+| Tool / Model | Purpose |
+|---|---|
+| **Replit AI Agent** | Primary development assistant — code generation, architecture decisions, debugging, and iterative feature building across the full stack |
+| **google/flan-t5-small** (HuggingFace Inference API) | Integrated as the on-device Small Language Model (SLM) to generate natural-language root-cause explanations for SQL performance issues in the chat endpoint |
+| **scikit-learn TF-IDF** | AI/ML library used for vectorisation and cosine similarity — forms the core retrieval layer of the RAG engine (no external API dependency) |
+
+> No output from any AI tool was submitted verbatim without review and adaptation. All generated code was read, understood, tested, and intentionally modified to fit the project's requirements.
+
+---
+
+### 11.2 What Was Changed or Adapted
+
+The following describes areas where AI-generated suggestions were used as a starting point and then deliberately modified:
+
+**RAG Engine (`backend/rag_engine.py`)**
+- AI suggested a basic TF-IDF retrieval loop; this was extended with a **synonym expansion dictionary** (50+ mappings bridging natural language to SQL/DB vocabulary), **category-boost heuristics** (+0.3–0.5 to TF-IDF scores when keyword signals are detected), and **multi-intent blending** to handle queries that span multiple categories.
+
+**Response Generator (`backend/response_generator.py`)**
+- AI generated a template-based response skeleton; adapted to produce **intent-aware narratives** with structured sections (root cause, immediate fix, long-term strategy, system design insight), confidence scoring, and case-specific explanations drawn from the curated dataset.
+
+**Anomaly Detection (`backend/main.py` — `/detect/anomaly` and `/detect/anomaly/scan`)**
+- AI suggested a threshold comparison; extended to include **spike factor calculation**, **severity classification** (WARNING / CRITICAL / EXTREME), absolute execution time thresholds per case type, and an auto-scan mode that sweeps all 10 dataset cases automatically.
+
+**SLM Engine (`backend/slm_engine.py`)**
+- AI outlined the HuggingFace Inference API integration; manually refined to include **graceful fallback** to template responses when the model is loading or rate-limited, a `/slm/status` health probe, and badge display logic in the frontend to clearly label which responses were SLM-enhanced.
+
+**Frontend Components (`frontend/src/components/`)**
+- AI scaffolded base components; each panel was individually styled to match the dark-mode design system, adapted to handle loading states, error boundaries, empty states, and responsive layouts suited to the insurance PAS domain.
+
+---
+
+### 11.3 Challenges Faced
+
+**1. Bridging Natural Language to Technical Vocabulary**
+Insurance PAS queries use domain-specific language ("endorsement processing", "policy bind", "premium audit") that TF-IDF alone cannot match to SQL terms ("full_table_scan", "json_filtering"). Solved by building a hand-curated synonym expansion layer that runs before vectorisation.
+
+**2. TF-IDF Retrieval Quality on a Small Dataset**
+With only 10 cases, cosine similarity scores are often very close together, making the top-K selection unreliable without boosting. Introduced category-boost heuristics based on keyword signal detection to push the correct case higher when intent signals are present.
+
+**3. SLM Cold-Start and Rate Limiting**
+The HuggingFace free Inference API cold-starts `flan-t5-small` after periods of inactivity, returning a 503 for 20–30 seconds. The system was designed to detect this and fall back immediately to template-based responses, ensuring zero downtime for the user while displaying the SLM badge only when the model is genuinely available.
+
+**4. Vite Proxy Configuration**
+Several backend routes (`/mcp`, `/slm`, `/detect`, `/suggest`) were not initially included in Vite's proxy rules, causing the frontend to receive 404s for those endpoints. Resolved by explicitly adding each route prefix to `vite.config.js`.
+
+**5. React State vs. URL Routing**
+The tab-based navigation uses React `useState` rather than URL routing, which means deep-linking to specific tabs is not possible via query parameters. For a production system, React Router with URL-based tab state would be the correct approach.
+
+**6. Package Installation in Replit Environment**
+The Replit environment does not support editable pip installs (`pip install -e .`) without a full package structure. Python dependencies were installed directly via `pip install` rather than via `pyproject.toml`, and the backend entry point was configured as a plain module rather than an installed package.
 
 ---
 
