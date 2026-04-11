@@ -1,5 +1,5 @@
 def main():
-    print("Hello from repl-nix-workspace!")
+    print("Solartis AI Query Analyser — starting up.")
 
 
 if __name__ == "__main__":
